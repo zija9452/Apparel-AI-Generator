@@ -8,7 +8,7 @@
  *  SETUP_PASSWORD (no NEXT_PUBLIC_ prefix, so it never reaches the browser).
  *  If SETUP_PASSWORD is unset the page stays locked for everyone - it fails
  *  shut. On success an httpOnly cookie holding a hash of the password (never
- *  the password itself) is set for 30 days; changing the password logs
+ *  the password itself) lives only 30 seconds, so every visit asks again; changing the password logs
  *  everyone out, because the old hash stops matching.
  *
  *  This hides the page; it is not strong security. A 4-digit password can be
@@ -27,7 +27,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const COOKIE = "setup_unlock";
+// Renamed from "setup_unlock" so 30-day cookies issued earlier stop counting.
+const COOKIE = "setup_unlock_v2";
 
 function tokenFor(password: string): string {
   return createHash("sha256").update(`setup:${password}`).digest("hex");
@@ -59,7 +60,9 @@ async function unlock(formData: FormData) {
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/setup",
-    maxAge: 60 * 60 * 24 * 30,
+    // Just long enough to survive the redirect below. Any later visit, refresh
+    // or reopened tab asks for the password again - by request.
+    maxAge: 30,
   });
   redirect("/setup");
 }
