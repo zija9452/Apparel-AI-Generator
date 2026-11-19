@@ -1233,8 +1233,8 @@ export default function UploadForm({
                 </>
               ) : (
                 <>
-                  <Icon.Spark className="h-4 w-4" />
-                  Start AI Orchestration
+                  <Icon.Arrow className="h-4 w-4" />
+                  Start production
                 </>
               )}
             </span>

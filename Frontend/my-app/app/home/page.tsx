@@ -58,9 +58,9 @@ const STEPS = [
   },
   {
     step: "02",
-    title: "AI analysis",
+    title: "Column mapping",
     desc: "Columns are mapped to the mockup's layers and sizes.",
-    icon: <Icon.Spark className="h-4 w-4" />,
+    icon: <Icon.Ruler className="h-4 w-4" />,
     tile: "bg-gradient-to-br from-brand to-accent",
   },
   {
@@ -147,7 +147,7 @@ export default function Home() {
               href="/"
               className="inline-flex items-center gap-2 rounded-xl bg-linear-to-r from-brand to-accent px-5 py-3 text-sm font-bold text-white shadow-[0_14px_34px_-14px_var(--brand)] transition-all hover:brightness-110 active:scale-[0.99]"
             >
-              <Icon.Spark className="h-4 w-4" />
+              <Icon.Arrow className="h-4 w-4" />
               Start a production job
             </Link>
             <Link
@@ -294,7 +294,7 @@ export default function Home() {
 
       <footer className="border-t border-line bg-surface">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 py-6 text-xs text-faint">
-          <span>AI Apparel Production Orchestrator, v1.0</span>
+          <span>Apparel Production Orchestrator, v1.0</span>
           <span className="flex items-center gap-4">
             <Link href="/" className="hover:text-ink">
               Orchestrator

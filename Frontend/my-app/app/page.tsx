@@ -18,9 +18,9 @@ const STEPS = [
   },
   {
     step: "02",
-    title: "AI analysis",
+    title: "Column mapping",
     desc: "Excel columns are mapped to the mockup's layers and sizes.",
-    icon: <Icon.Spark className="h-4 w-4" />,
+    icon: <Icon.Ruler className="h-4 w-4" />,
   },
   {
     step: "03",

@@ -67,6 +67,24 @@ export async function POST(request: NextRequest) {
   // Pass the upstream body through untouched, including its error detail: the
   // backend already writes messages meant for a designer to read.
   const text = await upstream.text();
+
+  // Except server-side failures: a 5xx detail can name the planning provider
+  // or its keys (quota, missing key, raw exception text), and none of that is
+  // for the screen. The real text goes to the Vercel function log instead.
+  // 4xx details stay untouched - those are the designer-facing ones.
+  if (upstream.status >= 500) {
+    console.error(`/plan upstream ${upstream.status}: ${text}`);
+    return Response.json(
+      {
+        detail:
+          upstream.status === 503
+            ? "Daily limit reached. Access is full for today - try again tomorrow."
+            : "Could not build a plan from this order sheet. Try again, and if it keeps failing, report it.",
+      },
+      { status: upstream.status }
+    );
+  }
+
   return new Response(text, {
     status: upstream.status,
     headers: {
