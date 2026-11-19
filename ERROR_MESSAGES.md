@@ -41,5 +41,6 @@ Wahan `Planning failed` (poora Python traceback) ya `Gemini key N of M unusable`
 - Ye chhupana **sirf 5xx** errors par hai. 4xx (Excel wale) messages waise hi screen par jaate hain.
 - Message badalna ho to `route.ts` mein `upstream.status >= 500` wala block dekho.
 - Vercel ke Logs thode din hi rakhta hai (free plan par kam). Purana error chahiye to Cloud Run ke Logs dekho.
-- Abhi (2026-09-21 se) Cloud Run par Gemini jaan-bujh ke **DISABLED** hai, dekho `Backend/PENDING-gemini-keys.md`.
-  Is liye abhi har plan request par screen par "Daily limit reached" ya "Could not build a plan" hi aayega.
+- 2026-11-19 tak Cloud Run par Gemini keys **set aur chal rahi hain**. (Purana note
+  `Backend/PENDING-gemini-keys.md` kehta hai ke 2026-09-21 ko DISABLED thi - wo ab purani baat hai.)
+  Agar achanak har request par "Daily limit reached" aane lage, to pehle Cloud Run ki keys dekho.
