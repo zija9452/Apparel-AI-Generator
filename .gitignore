@@ -41,3 +41,7 @@ history/prompts/general/170-disable-gemini-cloud-run-env.general.prompt.md
 history/prompts/production_automation/203-mockup-neck-color-reads-raw-mockup.explainer.prompt.md
 history/prompts/production_automation/204-back-label-off-center-single-digit.explainer.prompt.md
 history/prompts/production_automation/205-back-label-centering-fix-options.explainer.prompt.md
+
+# Agent package is copied to PCs by USB, never served by the site.
+# build-agent-package.ps1 still writes it here; keep it out of git/Vercel.
+Frontend/my-app/public/AIApparelAgent.zip

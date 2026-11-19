@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { Alert, Icon, Name, btn, cn } from "./ui";
 import { fetchAgentHealth, setAgentToken, type AgentHealth } from "@/lib/api";
 
@@ -98,21 +97,9 @@ export default function AgentStatus({
               <Icon.Refresh className="h-3.5 w-3.5" />
               Check again
             </button>
-            <Link href="/home#agent" className={btn.ghost}>
-              Get the agent
-            </Link>
           </>
         }
-      >
-        <p>
-          Illustrator runs here, on your machine, so a small agent has to be running for a job to
-          start. Nothing else on this page will work until it is.
-        </p>
-        <p className="text-xs opacity-80">
-          If you have already installed it, it starts by itself at login — open Task Scheduler and
-          start <Name>AI Apparel Agent</Name>, or run <Name>install-agent.ps1</Name> again.
-        </p>
-      </Alert>
+      />
     );
   }
 
