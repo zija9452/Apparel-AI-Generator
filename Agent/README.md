@@ -11,8 +11,8 @@ leave the PC, and the finished orders stay in `C:\Production`.
 
 ## Install (once)
 
-1. Download **AIApparelAgent.zip** from the website.
-2. Right-click it → **Extract All**. You get a folder called `AIApparelAgent`.
+1. Download **DesigningSoftware.zip** from the website.
+2. Right-click it → **Extract All**. You get a folder called `DesigningSoftware`.
 3. Open that folder, right-click **install-agent.ps1** → **Run with PowerShell**.
 
 That is the whole install. The script does the rest by itself, on a PC with

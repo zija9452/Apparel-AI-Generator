@@ -1,0 +1,44 @@
+AGENT COMMANDS
+==============
+
+How to run these:
+Open the Agent folder, then open PowerShell in that folder and type the command.
+
+"-ExecutionPolicy Bypass" only works for that one command.
+It does not change your computer's settings.
+
+
+1) Install the agent
+--------------------
+powershell -ExecutionPolicy Bypass -File install-agent.ps1
+
+Easy way (no command needed):
+Right-click install-agent.ps1 and choose "Run with PowerShell".
+This sets the bypass for you.
+
+
+2) Show the token
+-----------------
+powershell -ExecutionPolicy Bypass -File install-agent.ps1 -ShowToken
+
+
+3) Uninstall the agent
+----------------------
+powershell -ExecutionPolicy Bypass -File install-agent.ps1 -Uninstall
+
+
+4) Build the agent package (for the website)
+--------------------------------------------
+Run this inside the project's Agent folder:
+powershell -ExecutionPolicy Bypass -File build-agent-package.ps1 -ForWebsite
+
+
+5) Stop typing "Bypass" every time (optional)
+---------------------------------------------
+This changes the setting for your Windows user, and it stays changed:
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+
+Note: Windows can still block a script that came from a downloaded ZIP.
+If that happens, unblock the file first:
+Unblock-File install-agent.ps1
+Or just use the Bypass command from step 1.

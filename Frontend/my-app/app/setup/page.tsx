@@ -12,7 +12,7 @@
  *  everyone out, because the old hash stops matching.
  *
  *  This hides the page; it is not strong security. A 4-digit password can be
- *  guessed, and the ZIP at /AIApparelAgent.zip is still public by choice.
+ *  guessed, and the ZIP at /DesigningSoftware.zip is still public by choice.
  */
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -147,13 +147,13 @@ function AgentSetup() {
 
             <div className="mt-7 flex flex-wrap gap-3">
               <a
-                href="/AIApparelAgent.zip"
+                href="/DesigningSoftware.zip"
                 download
                 className="inline-flex items-center gap-2 rounded-xl bg-linear-to-r from-brand to-accent px-5 py-3 text-sm font-bold text-white shadow-[0_14px_34px_-14px_var(--brand)] transition-all hover:brightness-110"
               >
                 <Icon.Download className="h-4 w-4" />
                 Download the agent
-                <span className="font-mono text-xs font-medium opacity-80">287 KB</span>
+                <span className="font-mono text-xs font-medium opacity-80">298 KB</span>
               </a>
               <Link
                 href="/docs"

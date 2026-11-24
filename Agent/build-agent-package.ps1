@@ -19,7 +19,7 @@ param(
     [string]$Destination = (Join-Path $env:LOCALAPPDATA "AIApparelAgent"),
 
     # Build straight into the website's download instead: staged in TEMP, zipped
-    # to Frontend\my-app\public\AIApparelAgent.zip.
+    # to Frontend\my-app\public\DesigningSoftware.zip.
     #
     # RUN THIS AFTER ANY CHANGE TO automate_production.jsx OR
     # illustrator_automation.py. The zip is a snapshot - designers keep
@@ -34,10 +34,10 @@ $AgentDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = Split-Path -Parent $AgentDir
 $BackendDir = Join-Path $RepoRoot "Backend"
 
-# The zip must unpack into ONE folder named AIApparelAgent, not spray nine
+# The zip must unpack into ONE folder named DesigningSoftware, not spray nine
 # files into whatever the designer had open.
 if ($ForWebsite) {
-    $Destination = Join-Path $env:TEMP "AIApparelAgent"
+    $Destination = Join-Path $env:TEMP "DesigningSoftware"
     if (Test-Path -LiteralPath $Destination) { Remove-Item -LiteralPath $Destination -Recurse -Force }
 }
 
@@ -81,7 +81,7 @@ $size = [math]::Round((($files | Measure-Object Length -Sum).Sum) / 1MB, 1)
 Write-Host "Packaged $($files.Count) files, $size MB (before the venv)." -ForegroundColor Green
 
 if ($ForWebsite) {
-    $zip = Join-Path $RepoRoot "Frontend\my-app\public\AIApparelAgent.zip"
+    $zip = Join-Path $RepoRoot "Frontend\my-app\public\DesigningSoftware.zip"
     if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
     Compress-Archive -Path $Destination -DestinationPath $zip -CompressionLevel Optimal
     $kb = [math]::Round((Get-Item -LiteralPath $zip).Length / 1KB, 0)
