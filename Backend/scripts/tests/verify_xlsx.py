@@ -1,8 +1,8 @@
 """Check the rewritten workbook against the code, not against my intent.
 
-Every spelling the 'Size Prefixes' sheet promises is fed to the real
-_friendly_size; every tag word the 'Size Tag Words' sheet promises is looked up
-in the real SIZE_ALIAS_GROUPS. A doc that claims something the script does not do
+The 'Size Prefixes' sheet is compared with the real sizeAliases (the pattern-file
+prefixes the job probes); every tag word the 'Size Tag Words' sheet promises, if
+that sheet exists, is looked up in SIZE_ALIAS_GROUPS. A doc that claims what the script does not do
 is worse than no doc - it is what sends a designer off renaming panels.
 """
 import copy
@@ -52,7 +52,7 @@ check("both copies identical", [[[c.value for c in r] for r in wb[s].iter_rows()
 
 # ------------------------------------------------------ styling was preserved
 # The lesson from PHR 197: a data row must never wear the header's style.
-for sheet in (("Size Prefixes", "Size Tag Words", "Read Me", "Pattern Names") if old else ()):
+for sheet in ([n for n in ("Size Tag Words", "Read Me", "Pattern Names") if n in wb.sheetnames] if old else ()):
     ws, ows = wb[sheet], old[sheet]
     hdr_row = 2 if sheet == "Pattern Names" else 1
     for col in range(1, ws.max_column + 1):
@@ -73,48 +73,77 @@ for sheet in (("Size Prefixes", "Size Tag Words", "Read Me", "Pattern Names") if
     check(f"{sheet} freeze pane", ws.freeze_panes, ows.freeze_panes)
 
 # ------------------------------- what the sheet PROMISES is what the code DOES
-ws = wb["Size Prefixes"]
-promised = []
-for r in range(2, ws.max_row + 1):
-    order_says, canonical, example, kind, others = (ws.cell(row=r, column=c).value for c in range(1, 6))
-    if not order_says or canonical in ("used exactly as written", "the same as without the A"):
-        continue
-    spellings = [s.strip() for s in re.split(r"\u00b7|\bor\b", str(order_says)) if s.strip()]
-    spellings += [s.strip() for s in str(others or "").split("\u00b7") if s.strip()]
-    for s in spellings:
-        # Prose, not a spelling - the two rows that explain rather than list.
-        if len(s.split()) > 4 or s in ("\u2014", "the same code"):
-            continue
-        if "to" in s.split() or s.endswith("..."):
-            continue
-        promised.append((s, canonical, kind, r))
+# One sheet, two tables side by side: PART NAMES in A-C, SIZE NAMES in D-E.
+# Every "other accepted names" cell must be EXACTLY what the shipped JSX probes
+# (sizeAliases / partLabelAliases), in probe order.
+def node_json(*args):
+    res = subprocess.run(["node", os.path.join(HERE, "size_aliases.js"), *args],
+                         capture_output=True, text=True, cwd=HERE)
+    return json.loads(res.stdout) if res.returncode == 0 else None
 
-by_row = {}
-for spelling, canonical, kind, r in promised:
-    got = friendly(spelling)
-    want = canonical if canonical != "the same code" else got
-    if str(canonical).startswith("W-") or canonical in ("XS", "Small", "Medium", "Large", "XL",
-                                                        "2XL", "3XL", "4XL", "YXS", "YS", "YM", "YL", "YXL"):
-        by_row.setdefault((r, canonical), []).append((spelling, got))
-for (r, canonical), pairs in sorted(by_row.items()):
-    wrong = [(s, g) for s, g in pairs if g != canonical]
-    check(f"Size Prefixes row {r} ({canonical}) - every promised spelling resolves", wrong, [])
+check("workbook is one sheet", wb.sheetnames, ["Pattern Naming"])
+ws = wb["Pattern Naming"]
+check("size table header", [ws.cell(row=2, column=c).value for c in (4, 5)],
+      ["Standard size name", "Other accepted names"])
+check("part table header", [ws.cell(row=2, column=c).value for c in (1, 2, 3)],
+      ["Pattern group name", "Example", "Other accepted names"])
+DOT = "·"
+EMPTY = (None, "—", "_", "-")
+split = lambda v: [] if v in EMPTY else [x.strip() for x in str(v).split(DOT)]
 
-# The 'Type' column claims which pattern file the size is cut from.
-for r in range(2, ws.max_row + 1):
-    canonical, kind = ws.cell(row=r, column=2).value, ws.cell(row=r, column=4).value
-    if not str(canonical or "").startswith("W-"):
+sizes = [(r, ws.cell(row=r, column=4).value, None, ws.cell(row=r, column=5).value)
+         for r in range(3, ws.max_row + 1) if ws.cell(row=r, column=4).value]
+plain = [x for x in sizes if " to " not in str(x[1]) and not str(x[1]).startswith("Any other size")]
+probes = node_json(*[lab for _, lab, _, _ in plain])
+check("sizeAliases readable from the JSX", probes is not None, True)
+for r, lab, ex, oth in plain:
+    check(f"size r{r} ({lab}) is a canonical label", friendly(lab), lab)
+    if probes:
+        check(f"size r{r} ({lab}) other names == sizeAliases", split(oth), [x for x in probes[lab] if x != lab])
+# Template rows ("1T to 10T") stand for every number in the range.
+for r, lab, ex, oth in sizes:
+    m = re.match(r"^(\d+)([TM]) to (\d+)[TM]$", str(lab))
+    if not m:
         continue
-    check(f"Size Prefixes row {r} ({canonical}) file column",
-          youth_file(canonical), "youth" in str(kind))
-    check(f"Size Prefixes row {r} ({canonical}) example name",
-          ws.cell(row=r, column=3).value, canonical + " Front")
+    lo, suf, hi = int(m.group(1)), m.group(2), int(m.group(3))
+    tmpl = split(re.sub(r"\s*\(\{n\} = the number\)\s*$", "", str(oth)))
+    got = node_json(*[f"{n}{suf}" for n in range(lo, hi + 1)]) or {}
+    for n in range(lo, hi + 1):
+        check(f"size r{r} ({n}{suf}) template == sizeAliases",
+              [t.replace("{n}", str(n)) for t in tmpl], got.get(f"{n}{suf}", [None])[1:])
+    check(f"size r{r} ({lab}) canonical", friendly(f"{lo}{suf}"), f"{lo}{suf}")
+listed = [lab for _, lab, _, _ in plain]
+want = ["XS", "Small", "Medium", "Large", "XL", "2XL", "3XL", "4XL", "5XL", "6XL", "YXS", "YS", "YM", "YL", "YXL",
+        "W-XS", "W-S", "W-M", "W-L", "W-XL", "W-2XL", "W-YXXS", "W-YXS", "W-YS", "W-YM", "W-YL", "W-YXL"]
+check("size table lists every size the code knows", listed, want)
+check("toddler and month ranges present", [lab for _, lab, _, _ in sizes if " to " in str(lab)],
+      ["1T to 10T", "1M to 12M"])
+check("pass-through: an unknown size probes only itself", (node_json("7XL") or {}).get("7XL"), ["7XL"])
+
+# Part rows whose aliases come from partLabelAliases.
+pa = node_json("--parts", "Front", "Back", "Neck", "Short Sleeve", "Long Sleeve", "Right Sleeve",
+               "Left Sleeve", "Rib & Cuff", "Front Left", "Front Right", "Patti")
+check("partLabelAliases readable from the JSX", pa is not None, True)
+for r in range(3, ws.max_row + 1):
+    name, ex, oth = (ws.cell(row=r, column=c).value for c in (1, 2, 3))
+    if not name or not str(name).startswith("{Size} "):
+        continue
+    part = str(name)[len("{Size} "):]
+    check(f"part r{r} ({part}) example is a real size + part", str(ex).endswith(" " + part)
+          and friendly(str(ex)[: -len(part) - 1]) == str(ex)[: -len(part) - 1], True)
+    if pa and part in pa:
+        cell = re.sub(r"\s*\(Cuff and Rib are tried FIRST\)\s*$", "", str(oth))
+        names = [] if (cell in EMPTY or cell.startswith("—")) else [x.replace("{Size} ", "", 1) for x in split(cell)]
+        check(f"part r{r} ({part}) other names == partLabelAliases", names, [x for x in pa[part] if x != part])
+        check(f"part r{r} ({part}) is itself probed", part in pa[part], True)
 
 # --------------------------- the tag words the sheet promises really do rename
 r = subprocess.run(["node", os.path.join(HERE, "tag_groups.js")], capture_output=True, text=True, cwd=HERE)
 groups = json.loads(r.stdout) if r.returncode == 0 else None
 check("SIZE_ALIAS_GROUPS readable from the JSX", groups is not None, True)
-if groups:
+# Size Tag Words was dropped from the workbook (its rules live on the docs page,
+# chapter 05 "The size tag inside the piece"), so this only runs if it is back.
+if groups and "Size Tag Words" in wb.sheetnames:
     norm = lambda s: re.sub(r"[^a-z0-9]", "", str(s).lower())
     ws = wb["Size Tag Words"]
     for row in range(2, ws.max_row + 1):

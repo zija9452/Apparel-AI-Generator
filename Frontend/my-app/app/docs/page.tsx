@@ -128,12 +128,12 @@ const PATTERN_PARTS: Array<[string, string, string]> = [
   [
     "Sleeve",
     "XL Short Sleeve, XL Long Sleeve",
-    "XL SS, XL Half Sleeve, XL Sleeve SS for a short one; XL LS, XL Full Sleeve, XL Sleeve LS for a long one. Unlike the mockup there is NO bare XL Sleeve fallback and a short name never expands to the other length - cutting a long sleeve from a short-sleeve piece is fabric in the bin, so the job logs CRITICAL instead of guessing.",
+    "XL SS, XL Half Sleeve, XL Sleeve SS for a short one; XL LS, XL Full Sleeve, XL Sleeve LS for a long one. A short or long order row never falls back to the other length or to a bare XL Sleeve - cutting a long sleeve from a short-sleeve piece is fabric in the bin, so the job logs CRITICAL instead of guessing. Only an order row that just says sleeve, with no length, is resolved by trying XL Short Sleeve, XL Long Sleeve, XL SS, XL LS and then XL Sleeve, using the standard size name only.",
   ],
   [
     "Sleeve when sides differ",
-    "XL Left Sleeve, XL Right Sleeve",
-    "XL Sleeve Left, XL SS Left, XL Left SS, XL LS Left, XL Left LS, and the same forms on the right.",
+    "Nothing extra",
+    "Left and right designs come from the mockup (Right Sleeve / Left Sleeve there). The one XL Short Sleeve or XL Long Sleeve piece is cut twice, once per side.",
   ],
   [
     "Rib and cuff",
@@ -143,37 +143,37 @@ const PATTERN_PARTS: Array<[string, string, string]> = [
   [
     "Hood, Hoodie and Hooded Jersey",
     "XL Hood",
-    "Needs one child carrying the word Left and one carrying Right. The size may be repeated on them, so XL Left Hood is fine.",
+    "Needs one child carrying the word Left and one carrying Right. The size may be repeated on them, so XL Left Hood is fine. Standard size name only: Adult XL Hood is not found.",
   ],
-  ["Pocket, Hoodie only", "XL Pocket", "Never looked for on a Hooded Jersey, so its absence is not a warning there."],
-  ["Border, Hoodie and Hooded Jersey", "XL Border", "-"],
+  ["Pocket, Hoodie only", "XL Pocket", "Never looked for on a Hooded Jersey, so its absence is not a warning there. Standard size name only."],
+  ["Border, Hoodie and Hooded Jersey", "XL Border", "Standard size name only: Adult XL Border is not found."],
 ];
 
 const SIZE_WORDS: Array<[string, string, string]> = [
-  ["XS, XSmall, or X-Small", "XS", "Extra Small, Adult XS, AXS"],
-  ["S, or Small", "Small", "Adult Small, Adult S, AS"],
-  ["M, Med, or Medium", "Medium", "Adult Medium, Adult Med, Adult M, AM"],
-  ["L, Lg, or Large", "Large", "Adult Large, Adult Lg, Adult L, AL"],
-  ["XL, XLarge, or X-Large", "XL", "Extra Large, Adult XL, AXL"],
-  ["XXL, 2XL, XXLarge, or 2X-Large", "2XL", "Adult 2XL, Adult XXL, A2XL, AXXL"],
-  ["XXXL, 3XL, XXXLarge, or 3X-Large", "3XL", "Adult 3XL, Adult XXXL, A3XL, AXXXL"],
-  ["XXXXL, 4XL, or 4X-Large", "4XL", "Adult 4XL, Adult XXXXL, A4XL, AXXXXL"],
+  ["XS, XSmall, or X-Small", "XS", "Adult XS, AXS"],
+  ["S, or Small", "Small", "S, Adult Small, Adult S, AS"],
+  ["M, Med, or Medium", "Medium", "M, Adult Medium, Adult M, AM"],
+  ["L, Lg, or Large", "Large", "L, Adult Large, Adult L, AL"],
+  ["XL, XLarge, or X-Large", "XL", "Adult XL, AXL"],
+  ["XXL, 2XL, XXLarge, or 2X-Large", "2XL", "XXL, Adult 2XL, Adult XXL, AXXL, A2XL"],
+  ["XXXL, 3XL, XXXLarge, or 3X-Large", "3XL", "XXXL, Adult 3XL, Adult XXXL, A3XL, AXXXL"],
+  ["XXXXL, 4XL, or 4X-Large", "4XL", "XXXXL, Adult 4XL, Adult XXXXL, A4XL, AXXXXL"],
   [
     "YXS, YS, YM, YL, YXL - or Youth XS, Youth Small",
     "The same youth code",
-    "Youth M for YM, Youth Lg for YL, Youth X-Large for YXL, and so on. No Adult or A form is ever tried on a youth size.",
+    "Youth XS, Youth S, Youth M, Youth L, Youth XL - the short form only, so a piece named Youth Small or Youth Lg is not found. No Adult or A form is ever tried on a youth size.",
   ],
   ["1T to 10T - or Toddler 4", "The same toddler code", "Toddler 4T, Toddler 4"],
   ["1M to 12M - or 6 Months, 6MO", "The same month code", "6 Months, 6 Month, Month 6, Infant 6M"],
   [
     "W-XS, W-S, W-M, W-L, W-XL, W-2XL",
     "The same women's code",
-    "The separator does not matter: W-M, W M and WM are one size. Also Women M, Women's M, Womens M, Ladies M, Women Medium, W Med. Adult is optional and may sit on either side - Women Adult Large, Adult Women L.",
+    "The separator does not matter: W-M, W M and WM are one size. Also Women M, Womens M, Women's M, Women Medium, W Medium, and Adult on either side - Women Adult M, Adult Women Medium. Small, Medium and Large may be spelled out; XS and XL may not; W-2XL also takes XXL. Ladies and short forms such as Med are not found.",
   ],
   [
     "W-YXXS, W-YXS, W-YS, W-YM, W-YL, W-YXL",
     "The same women's youth code",
-    "Women YM, Women Youth M, Womens Youth Medium, Youth Women M, W Youth Lg. These six are the only women's sizes cut from the Youth Pattern.",
+    "Women YM, Women Youth M, Womens Youth Medium, Youth Women M, W Youth M. Small, Medium and Large may be spelled out; XS, XXS and XL may not. These six are the only women's sizes cut from the Youth Pattern.",
   ],
   ["AXS, AS, AM, AL, AXL, A2XL", "The same code without the A", "The A prefix just pairs visually with the youth Y; AM is Medium."],
   [
@@ -761,7 +761,7 @@ export default function Docs() {
                   {
                     href: "/Pattern_Naming_Reference.xlsx",
                     title: "Pattern naming reference",
-                    desc: "Group names per size, size prefixes and size tag words.",
+                    desc: "Group names per part, and the size prefix to put in front of each.",
                   },
                 ].map((d) => (
                   <a
@@ -1143,6 +1143,9 @@ export default function Docs() {
                   <strong>Nothing else is needed inside a pattern piece.</strong> There is no{" "}
                   <Name>base-path</Name> here, that name belongs to the mockup. The system takes the
                   largest path in the group as the cut shape and pins its outline to 3pt itself.
+                  Notches, guide marks and cut lines need no name either, but keep them smaller
+                  than the real outline - the outline is picked by area, so a bigger mark would be
+                  taken as the cut shape.
                 </p>
               </Note>
 
