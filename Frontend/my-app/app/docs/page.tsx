@@ -62,7 +62,7 @@ const MOCKUP_TEXT: Array<[string, string, string]> = [
   ["Player name", "NAME", "Any text frame whose name contains NAME. PLAYER NAME and NAME_LAYER also match. Filled from the Name columns."],
   ["Player number", "NUMBER", "Any text frame whose name contains NUMBER. PLAYER NUMBER, NUM and # also match."],
   ["Logo slot", "LOGO", "Any item whose name contains logo. Swapped for the group named in the Logo column of that row."],
-  ["Sleeve logos", "LEFT SLEEVE LOGO / RIGHT SLEEVE LOGO", "Used when the two sleeves carry different logos."],
+  ["Sleeve logos", "LEFT SLEEVE LOGO / RIGHT SLEEVE LOGO", "Order sheet column names, not mockup layers. Used when the two sleeves carry different logos; in the mockup each sleeve only needs an item whose name contains logo."],
   ["Size tag", "LOCAL TAG group with a SIZE text frame inside", "Only when the LOCAL TAG option is ticked. Both names are required."],
   [
     "Back label",
