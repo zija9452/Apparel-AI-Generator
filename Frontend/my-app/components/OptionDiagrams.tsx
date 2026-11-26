@@ -266,7 +266,7 @@ function HoodieJersey() {
     <Figure
       caption="The Pocket is the only difference. Both garments drop the Neck, and both get one Rib and Cuff per size added automatically."
       offLabel="Hoodie"
-      onLabel="Hoodie Jersey"
+      onLabel="Hooded Jersey"
       neutral
       off={
         <>
@@ -994,7 +994,7 @@ export const OPTION_DIAGRAMS: Record<string, ReactNode> = {
   "Front and Back stripes match": <StripesMatch />,
   "Pattern seam match": <PatternSeamMatch />,
   Hoodie: <Hoodie />,
-  "Hoodie Jersey": <HoodieJersey />,
+  "Hooded Jersey": <HoodieJersey />,
   "Hood center design match": <HoodCenterMatch />,
   "Armhole side sleeve matching": <ArmholeMatch />,
   "Armhole correction method": <ArmholeCorrectionMode />,

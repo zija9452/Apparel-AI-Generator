@@ -86,7 +86,7 @@ const HANDLES = [
       "Normal jersey",
       "Full Button Jersey with Patti",
       "Hoodie with hood, border and pocket",
-      "Hoodie Jersey - the same, without the pocket",
+      "Hooded Jersey - the same, without the pocket",
     ],
   },
   {

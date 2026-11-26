@@ -243,7 +243,7 @@ export default function ProductionPlan({
   // before Hoodie Jersey existed - which carries no such key - still reads as
   // the Hoodie it was.
   const hoodiePocketRequired = status.hoodie_pocket_required !== false;
-  const hoodieGarment = hoodiePocketRequired ? "Hoodie" : "Hoodie Jersey";
+  const hoodieGarment = hoodiePocketRequired ? "Hoodie" : "Hooded Jersey";
 
   return (
     <div className="animate-fade-up mt-8 space-y-5 pb-12">
@@ -574,7 +574,7 @@ export default function ProductionPlan({
             Recommended: open the mockup in Illustrator, name the seam-crossing artwork in each
             Outside Hood half as above, then upload a new job. Continuing builds the hooded
             garment normally (Outside Hood, Inside Hood, Border, plus the Pocket if this is a
-            Hoodie rather than a Hoodie Jersey), but leaves the hood&apos;s center design
+            Hoodie rather than a Hooded Jersey), but leaves the hood&apos;s center design
             unmatched.
           </p>
         </Alert>

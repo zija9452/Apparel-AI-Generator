@@ -47,10 +47,10 @@ const MOCKUP_PARTS: Array<[string, string, string]> = [
   [
     "Hood, outer",
     "Outside Hood",
-    "Hoodie and Hoodie Jersey. Hood Outside also matches. Needs one child carrying the word Left and one carrying Right - a size in the name is fine, so 2XL Right Hood works.",
+    "Hoodie and Hooded Jersey. Hood Outside also matches. Needs one child carrying the word Left and one carrying Right - a size in the name is fine, so 2XL Right Hood works.",
   ],
   ["Hood, inner", "Inside Hood", "The same, and Hood Inside also matches."],
-  ["Hood border", "Border", "Hoodie and Hoodie Jersey."],
+  ["Hood border", "Border", "Hoodie and Hooded Jersey."],
 ];
 
 const MOCKUP_TEXT: Array<[string, string, string]> = [
@@ -141,12 +141,12 @@ const PATTERN_PARTS: Array<[string, string, string]> = [
     "XL Cuff and XL Rib are tried FIRST, ahead of the canonical name, then XL Rib and Cuff, XL Cuff & Rib, XL Cuff and Rib. On a pattern carrying both XL Rib & Cuff and XL Cuff, the short one is the piece that gets cut.",
   ],
   [
-    "Hood, Hoodie and Hoodie Jersey",
+    "Hood, Hoodie and Hooded Jersey",
     "XL Hood",
     "Needs one child carrying the word Left and one carrying Right. The size may be repeated on them, so XL Left Hood is fine.",
   ],
-  ["Pocket, Hoodie only", "XL Pocket", "Never looked for on a Hoodie Jersey, so its absence is not a warning there."],
-  ["Border, Hoodie and Hoodie Jersey", "XL Border", "-"],
+  ["Pocket, Hoodie only", "XL Pocket", "Never looked for on a Hooded Jersey, so its absence is not a warning there."],
+  ["Border, Hoodie and Hooded Jersey", "XL Border", "-"],
 ];
 
 const SIZE_WORDS: Array<[string, string, string]> = [
@@ -242,7 +242,7 @@ const OPTIONS: Array<{ name: string; does: string; needs: ReactNode; missing: st
     missing: "The job pauses before rendering and offers Continue without Hoodie parts.",
   },
   {
-    name: "Hoodie Jersey",
+    name: "Hooded Jersey",
     does: "The same garment as Hoodie without the pocket. Runs the normal Front, Back and Sleeve flow (short or long sleeve) and additionally builds Outside Hood, Inside Hood and Border. The neck piece is dropped, since it has a hood. Like Hoodie, one Rib & Cuff is added per size automatically. The only difference is the Pocket: none is built, so the Local Tag also keeps its normal position instead of being shifted clear of one. Cannot be combined with Hoodie - checking one clears the other.",
     needs: (
       <>
@@ -252,7 +252,7 @@ const OPTIONS: Array<{ name: string; does: string; needs: ReactNode; missing: st
         and Right children) and a <Name>Border</Name> design group.
       </>
     ),
-    missing: "The job pauses before rendering and offers Continue without Hoodie Jersey parts.",
+    missing: "The job pauses before rendering and offers Continue without Hooded Jersey parts.",
   },
   {
     name: "Hood center design match",

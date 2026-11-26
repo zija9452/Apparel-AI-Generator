@@ -707,7 +707,7 @@ export default function UploadForm({
         <Section
           step="03"
           title="Garment type"
-          hint="Leave all off for a normal jersey. Each type adds its own pieces and its own matching options. Hoodie and Hoodie Jersey are the same garment with and without a pocket, so only one of the two can be on."
+          hint="Leave all off for a normal jersey. Each type adds its own pieces and its own matching options. Hoodie and Hooded Jersey are the same garment with and without a pocket, so only one of the two can be on."
           icon={<Icon.Shirt className="h-4 w-4" />}
         >
           <div className="rounded-xl border border-line bg-surface p-4">
@@ -845,7 +845,7 @@ export default function UploadForm({
 
           <Toggle
             name="hoodie_jersey"
-            title="Hoodie Jersey"
+            title="Hooded Jersey"
             badge="No pocket"
             checked={hoodieJerseyEnabled}
             onChange={(e) => {
