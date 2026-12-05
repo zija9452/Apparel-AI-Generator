@@ -383,14 +383,28 @@ function runAutomation() {
         //                   no resize.
         //   "vertical"   -> ONLY up/down movement. No sideways, no resize.
         //   "resize"     -> ONLY a proportional resize. Nothing moves.
+        //   COMBINATIONS (frontend checkboxes): any of the three joined with
+        //                   "_", e.g. "horizontal_resize". The ticked moves run
+        //                   FIRST (sideways before up/down), and the resize only
+        //                   if moving cannot reach the target.
         // Whatever the chosen mode cannot fix is reported as an ordinary
         // sleeve-match skip warning - never silently "fixed" a different way.
         // Read by _smSolveUnit (which corrections it may use) and
-        // smApplyRibbonGap (a width match is a resize, so the two move-only
-        // modes skip it).
-        var SM_MODE = (plan.sleeve_match_mode === "horizontal" || plan.sleeve_match_mode === "vertical" || plan.sleeve_match_mode === "resize")
-            ? plan.sleeve_match_mode
-            : "auto";
+        // smApplyRibbonGap (a width match is a resize, so move-only modes
+        // skip it) - both through the SM_X / SM_Y / SM_R flags below.
+        var SM_MODE = "auto", SM_X = false, SM_Y = false, SM_R = false;
+        (function () {
+            var parts = String(plan.sleeve_match_mode || "").split("_"), ok = parts.length > 0;
+            for (var i = 0; i < parts.length; i++) {
+                if (parts[i] === "horizontal") SM_X = true;
+                else if (parts[i] === "vertical") SM_Y = true;
+                else if (parts[i] === "resize") SM_R = true;
+                else ok = false;
+            }
+            if (ok && (SM_X || SM_Y || SM_R)) SM_MODE = plan.sleeve_match_mode;
+            else { SM_X = false; SM_Y = false; SM_R = false; }
+        })();
+        var SM_AUTO = (SM_MODE === "auto");
         if (SM_ON) log("SLEEVE-MATCH: adjustment mode = " + SM_MODE + ".");
         // FULL-BUTTON JERSEY: gated by the frontend checkbox
         // (plan.full_button_jersey, default OFF - zero effect on normal
@@ -6678,7 +6692,27 @@ function runAutomation() {
     // how a unit that never really reaches the seam can still measure a D.
     // Falls back to the ordinary single traced outline for anything that
     // isn't a compound path (or has no usable sub-paths).
+    // The clip path of a clipping-mask group: what is actually visible. Null
+    // for any other item.
+    function _smClipPathOf(item) {
+        try {
+            if (item.typename !== "GroupItem" || !item.clipped) return null;
+            for (var i = 0; i < item.pageItems.length; i++) {
+                var c = item.pageItems[i];
+                if (c.typename === "PathItem" && c.clipping) return c;
+                if (c.typename === "CompoundPathItem") {
+                    try { if (c.pathItems.length > 0 && c.pathItems[0].clipping) return c; } catch (eC) {}
+                }
+            }
+        } catch (e) {}
+        return null;
+    }
+
     function _smItemSubPolys(item) {
+        // A clipping-mask unit is seen only through its mask - measure the
+        // mask, not the largest shape behind it (usually a big rectangle).
+        var clip = _smClipPathOf(item);
+        if (clip) item = clip;
         try {
             if (item.typename === "CompoundPathItem") {
                 var out = [];
@@ -6733,10 +6767,27 @@ function runAutomation() {
     // measured from) so a whole-design z-order scan doesn't drag in
     // completely unrelated shapes (size tags, logos, reference art
     // elsewhere on the panel).
+    // True when `node` IS `item` or sits anywhere inside it. zOrder holds only
+    // leaf paths, so a GROUP unit (e.g. a clipping-mask group) never equals a
+    // zOrder entry itself - its own clip path and fill are its descendants.
+    function _smIsSelfOrInside(node, item) {
+        try {
+            var p = node;
+            for (var d = 0; d < 50 && p; d++) {
+                if (p === item) return true;
+                if (p.typename === "Layer" || p.typename === "Document") return false;
+                p = p.parent;
+            }
+        } catch (e) {}
+        return false;
+    }
+
     function _smOccludersOf(zOrder, item, padBounds) {
         var occ = [];
         for (var i = 0; i < zOrder.length; i++) {
-            if (zOrder[i] === item) break;
+            // The unit's own top-most leaf marks where the unit starts in the
+            // stack: everything from here on is the unit itself or behind it.
+            if (_smIsSelfOrInside(zOrder[i], item)) break;
             var b;
             try { b = zOrder[i].geometricBounds; } catch (eB) { continue; }
             if (b[2] < padBounds[0] || b[0] > padBounds[2] || b[1] < padBounds[3] || b[3] > padBounds[1]) continue;
@@ -7390,6 +7441,11 @@ function runAutomation() {
         // side's seam wins: its underarm corner, or its armhole TOP corner.
         var best = null;
         if (hasB) best = { d: mB.d, anchor: "bottom", full: false };
+        // A unit that already covers the underarm corner belongs to that
+        // corner: its D is measured from there, whatever the other end says.
+        // startIn travels with the target: the sleeve unit must then cover its
+        // own corner too (see valid() in _smSolveUnit).
+        if (hasB && mB.cov && mB.cov.startIn) { best.startIn = true; return best; }
         if (hasT && (!best || mT.d < best.d)) best = { d: mT.d, anchor: "top", full: false };
         if (hasA && (!best || mA.d < best.d)) best = { d: mA.d, anchor: "armholetop", full: false };
         return best;
@@ -7568,9 +7624,9 @@ function runAutomation() {
         // gap, the resize takes over, and if that fails too the unit is left
         // alone with a warning.
         var tagged = (allowHorizontal === true);
-        var allowSlideX = (SM_MODE === "horizontal") || (SM_MODE === "auto" && tagged);
-        var allowSlideY = (SM_MODE === "vertical") || (SM_MODE === "auto" && !tagged);
-        var allowResize = (SM_MODE === "resize") || (SM_MODE === "auto");
+        var allowSlideX = SM_AUTO ? tagged : SM_X;
+        var allowSlideY = SM_AUTO ? !tagged : SM_Y;
+        var allowResize = SM_AUTO || SM_R;
         function measureOne(t) {
             var polys = _smPolysOf(art);
             // The solver itself is anchor-agnostic - it just needs the same
@@ -7586,7 +7642,12 @@ function runAutomation() {
             return out;
         }
         function valid(ms) {
-            for (var i = 0; i < ms.length; i++) if (!ms[i] || !ms[i].covered) return false;
+            for (var i = 0; i < ms.length; i++) {
+                if (!ms[i] || !ms[i].covered) return false;
+                // Body unit starts AT the corner -> the sleeve unit must too,
+                // otherwise D would be read off its entry edge (a false match).
+                if (targets[i].startIn && !(ms[i].cov && ms[i].cov.startIn)) return false;
+            }
             return true;
         }
         function within(ms) {
@@ -7704,7 +7765,7 @@ function runAutomation() {
             // "small kr skte he or bra proportionally") - the top-anchored
             // width-only shortcut would change the shape, which is exactly what
             // the explicit mode exists to avoid.
-            if (SM_MODE === "resize") widthOnly = false;
+            if (!SM_AUTO && SM_R) widthOnly = false;
             var abnd = null;
             for (var ab = 0; ab < art.length; ab++) {
                 try {
@@ -7720,6 +7781,11 @@ function runAutomation() {
             }
             if (!abnd) return;
             var aX = (abnd[0] + abnd[2]) / 2, aY = abnd[1];
+            // Corner-anchored unit: grow/shrink about the corner itself, so it
+            // keeps covering the corner while its far edge moves along the seam.
+            if (targets.length === 1 && targets[0].startIn && targets[0].corner) {
+                aX = targets[0].corner[0]; aY = targets[0].corner[1];
+            }
             var round = 0;
             while (!within(ms) && round < 5) {
                 round++; iter++;
@@ -7934,7 +8000,9 @@ function runAutomation() {
         var isRibbon = (art.length === 1 && _smIsRibbonUnit(art[0].item));
         var rSum0 = 0; for (var r0 = 0; r0 < ms.length; r0++) rSum0 += (targets[r0].d - ms[r0].d);
         var rAvg0 = rSum0 / ms.length;
-        if (!tagged && allowResize && !isRibbon && Math.abs(rAvg0) > SM_TOL_PT * 3) scaleRounds();
+        // A ticked move + resize combination always moves first, for every unit.
+        var moveFirst = !SM_AUTO && (SM_X || SM_Y);
+        if (!tagged && !moveFirst && allowResize && !isRibbon && Math.abs(rAvg0) > SM_TOL_PT * 3) scaleRounds();
         solveByTranslation(15);
         if (!within(ms)) { if (allowResize && !isRibbon) scaleRounds(); solveByTranslation(15); }
 
@@ -7974,7 +8042,7 @@ function runAutomation() {
             if (!t || t.gap == null || art.length !== 1) return false;
             // A rail-to-rail width match IS a resize, so the move-only modes skip
             // it - in those the stripe keeps exactly the width the mockup drew.
-            if (SM_MODE === "horizontal" || SM_MODE === "vertical") {
+            if (!SM_AUTO && !SM_R) {
                 log("SLEEVE-MATCH [" + unitLabel + "]: ribbon width left as drawn (" + SM_MODE + " mode - no resizing).");
                 return false;
             }
@@ -7998,7 +8066,7 @@ function runAutomation() {
         var target = {
             corner: (side === "left") ? corners.L : corners.R,
             cornerTop: (side === "left") ? corners.Ltop : corners.Rtop,
-            d: t.d, anchor: t.anchor, isSleeve: true
+            d: t.d, anchor: t.anchor, isSleeve: true, startIn: t.startIn === true
         };
         if (target.anchor === "top" && !target.cornerTop) {
             smWarn(sizeLabel, label, unitLabel + ": body target anchors from the top, but this sleeve panel has no detectable top corner on this side - rendered without matching");

@@ -192,6 +192,33 @@ function RadioCard({
   );
 }
 
+function CheckCard({
+  checked,
+  onChange,
+  title,
+  children,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  title: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <label className="flex cursor-pointer gap-3 rounded-lg border border-line bg-surface p-3 transition-colors hover:border-line-strong has-[:checked]:border-brand/60 has-[:checked]:bg-brand-soft/50">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="mt-0.5 h-4 w-4 shrink-0 accent-brand"
+      />
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold text-ink">{title}</span>
+        <span className="mt-0.5 block text-xs leading-relaxed text-muted">{children}</span>
+      </span>
+    </label>
+  );
+}
+
 function Section({
   step,
   title,
@@ -370,6 +397,14 @@ export default function UploadForm({
   const [logoEnabled, setLogoEnabled] = useState(false);
   const [fullButtonJerseyEnabled, setFullButtonJerseyEnabled] = useState(false);
   const [armholeMatchEnabled, setArmholeMatchEnabled] = useState(false);
+  // Armhole match corrections - any combination; none ticked = "auto".
+  const [smSlideX, setSmSlideX] = useState(false);
+  const [smSlideY, setSmSlideY] = useState(false);
+  const [smResize, setSmResize] = useState(false);
+  const sleeveMatchMode =
+    [smSlideX && "horizontal", smSlideY && "vertical", smResize && "resize"]
+      .filter(Boolean)
+      .join("_") || "auto";
   const [hoodieEnabled, setHoodieEnabled] = useState(false);
   // Hoodie Jersey is the same garment without a Pocket, so an order is one or
   // the other and never both. Kept mutually exclusive here rather than left to
@@ -973,38 +1008,28 @@ export default function UploadForm({
                   <p className="mb-2.5 text-2xs font-bold uppercase tracking-[0.16em] text-faint">
                     How should a design be corrected onto its target?
                   </p>
+                  <input type="hidden" name="sleeve_match_mode" value={sleeveMatchMode} />
+                  <p className="mb-2.5 text-xs leading-relaxed text-muted">
+                    Tick one or more. Leave all unticked for <strong>Auto</strong> (the machine
+                    decides: a &quot;unit left/right&quot; piece slides sideways, a centered
+                    &quot;unit 1&quot; slides up/down, and either is resized only when sliding
+                    cannot close the gap).
+                  </p>
                   <div className="space-y-2.5">
-                    <RadioCard
-                      name="sleeve_match_mode"
-                      value="auto"
-                      defaultChecked
-                      title={
-                        <>
-                          Auto <span className="font-normal text-faint">(default)</span>
-                        </>
-                      }
-                    >
-                      The machine decides: a &quot;unit left/right&quot; piece slides sideways, a
-                      centered &quot;unit 1&quot; slides up/down, and either is resized only when
-                      sliding cannot close the gap.
-                    </RadioCard>
-                    <RadioCard
-                      name="sleeve_match_mode"
-                      value="horizontal"
-                      title="Left/right move only"
-                    >
-                      Pieces are slid sideways (either direction) and nothing else. No up/down, no
-                      resizing, so every shape stays exactly as drawn.
-                    </RadioCard>
-                    <RadioCard name="sleeve_match_mode" value="vertical" title="Up/down move only">
-                      Pieces are slid up or down and nothing else. No sideways, no resizing.
-                    </RadioCard>
-                    <RadioCard name="sleeve_match_mode" value="resize" title="Resize only">
-                      The piece is scaled proportionally, smaller or larger, and never moved.
-                    </RadioCard>
+                    <CheckCard checked={smSlideX} onChange={setSmSlideX} title="Left/right move">
+                      Pieces are slid sideways (either direction), starting from the seam corner.
+                    </CheckCard>
+                    <CheckCard checked={smSlideY} onChange={setSmSlideY} title="Up/down move">
+                      Pieces are slid up or down.
+                    </CheckCard>
+                    <CheckCard checked={smResize} onChange={setSmResize} title="Resize">
+                      The piece is scaled proportionally, smaller or larger. When a move is also
+                      ticked, the move is tried first and the resize only runs if the move alone
+                      cannot reach the target.
+                    </CheckCard>
                   </div>
                   <p className="mt-2.5 text-xs leading-relaxed text-muted">
-                    Anything the chosen method cannot fix is left untouched and reported at the
+                    Anything the ticked methods cannot fix is left untouched and reported at the
                     end, never &quot;fixed&quot; a different way.
                   </p>
                 </div>

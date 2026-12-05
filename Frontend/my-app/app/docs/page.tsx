@@ -280,7 +280,7 @@ const OPTIONS: Array<{ name: string; does: string; needs: ReactNode; missing: st
   },
   {
     name: "Armhole correction method",
-    does: "Decides how a unit is allowed to be corrected onto its target. Auto lets the machine choose: a unit left or unit right piece slides sideways, a centered unit slides up or down, and either is resized only when sliding cannot close the gap. The other three restrict it to one method - Left/right move only, Up/down move only, or Resize only, which scales the piece proportionally and never moves it.",
+    does: "Decides how a unit is allowed to be corrected onto its target. Auto lets the machine choose: a unit left or unit right piece slides sideways, a centered unit slides up or down, and either is resized only when sliding cannot close the gap. Ticking Left/right move, Up/down move and/or Resize restricts it to exactly those methods, in any combination; when a move and Resize are both ticked, the move is tried first and the piece is resized from the seam corner only when moving cannot reach the target.",
     needs: "Nothing extra in the files. It only appears once Armhole side sleeve matching is ticked.",
     missing:
       "Not applicable, one of the four is always active and Auto is the default. Anything the chosen method cannot fix is left exactly as drawn and reported at the end, never corrected a different way.",

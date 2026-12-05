@@ -1166,9 +1166,13 @@ async def _build_plan(
     # HOW a unit may be corrected onto its target. Normalised here, same as
     # design_scale_mode below: anything unrecognised falls back rather than
     # being passed through, which keeps the stored plan honest about what ran.
+    # Any combination of horizontal / vertical / resize (frontend checkboxes,
+    # joined with "_" in that order), or "auto" when none is ticked.
+    _sm_parts = [p for p in str(opt["sleeve_match_mode"] or "").split("_") if p]
+    _sm_order = ("horizontal", "vertical", "resize")
     plan_dict["sleeve_match_mode"] = (
-        opt["sleeve_match_mode"]
-        if opt["sleeve_match_mode"] in ("vertical", "horizontal", "resize") else "auto"
+        "_".join(p for p in _sm_order if p in _sm_parts)
+        if _sm_parts and all(p in _sm_order for p in _sm_parts) else "auto"
     )
     plan_dict["full_button_jersey"] = bool(opt["full_button_jersey"])
     # All three sub-features only run when full_button_jersey is also on -
