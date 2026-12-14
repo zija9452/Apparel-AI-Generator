@@ -1112,24 +1112,30 @@ export default function UploadForm({
             nested={
               localTagEnabled ? (
                 <Nested>
-                  <p className="text-xs font-semibold text-ink">
-                    Adult tag width (XS, S, M, L, XL, 2XL, W-XS…W-2XL)
-                  </p>
-                  <RadioCard name="local_tag_adult_in" value="3" defaultChecked title="3 in (default)">
-                    The standard adult tag.
-                  </RadioCard>
-                  <RadioCard name="local_tag_adult_in" value="2.5" title="2.5 in">
-                    A smaller adult tag.
-                  </RadioCard>
-                  <p className="pt-1 text-xs font-semibold text-ink">
-                    Youth tag width (YXS…YXL, W-YXXS…W-YXL, 1T-10T, 1M-12M)
-                  </p>
-                  <RadioCard name="local_tag_youth_in" value="2.5" defaultChecked title="2.5 in (default)">
-                    The standard youth tag.
-                  </RadioCard>
-                  <RadioCard name="local_tag_youth_in" value="2.2" title="2.2 in">
-                    A smaller youth tag.
-                  </RadioCard>
+                  <div>
+                    <p className="text-xs font-semibold text-ink">Adult</p>
+                    <p className="mb-2 text-2xs text-faint">XS, S, M, L, XL, 2XL, W-XS…W-2XL</p>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <RadioCard name="local_tag_adult_in" value="3" defaultChecked title="3 in (default)">
+                        Standard adult tag.
+                      </RadioCard>
+                      <RadioCard name="local_tag_adult_in" value="2.5" title="2.5 in">
+                        Smaller adult tag.
+                      </RadioCard>
+                    </div>
+                  </div>
+                  <div className="pt-1">
+                    <p className="text-xs font-semibold text-ink">Youth</p>
+                    <p className="mb-2 text-2xs text-faint">YXS…YXL, W-YXXS…W-YXL, 1T-10T, 1M-12M</p>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <RadioCard name="local_tag_youth_in" value="2.5" defaultChecked title="2.5 in (default)">
+                        Standard youth tag.
+                      </RadioCard>
+                      <RadioCard name="local_tag_youth_in" value="2.2" title="2.2 in">
+                        Smaller youth tag.
+                      </RadioCard>
+                    </div>
+                  </div>
                 </Nested>
               ) : null
             }
