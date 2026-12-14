@@ -397,6 +397,7 @@ export default function UploadForm({
   const [logoEnabled, setLogoEnabled] = useState(false);
   const [fullButtonJerseyEnabled, setFullButtonJerseyEnabled] = useState(false);
   const [armholeMatchEnabled, setArmholeMatchEnabled] = useState(false);
+  const [localTagEnabled, setLocalTagEnabled] = useState(false);
   // Armhole match corrections - any combination; none ticked = "auto".
   const [smSlideX, setSmSlideX] = useState(false);
   const [smSlideY, setSmSlideY] = useState(false);
@@ -1099,6 +1100,8 @@ export default function UploadForm({
           <Toggle
             name="local_tag_enabled"
             title="LOCAL TAG"
+            checked={localTagEnabled}
+            onChange={(e) => setLocalTagEnabled(e.target.checked)}
             requires={
               <>
                 A mockup group named exactly <Name>LOCAL TAG</Name> with a text frame named{" "}
@@ -1106,10 +1109,34 @@ export default function UploadForm({
                 pauses the job before it starts.
               </>
             }
+            nested={
+              localTagEnabled ? (
+                <Nested>
+                  <p className="text-xs font-semibold text-ink">
+                    Adult tag width (XS, S, M, L, XL, 2XL, W-XS…W-2XL)
+                  </p>
+                  <RadioCard name="local_tag_adult_in" value="3" defaultChecked title="3 in (default)">
+                    The standard adult tag.
+                  </RadioCard>
+                  <RadioCard name="local_tag_adult_in" value="2.5" title="2.5 in">
+                    A smaller adult tag.
+                  </RadioCard>
+                  <p className="pt-1 text-xs font-semibold text-ink">
+                    Youth tag width (YXS…YXL, W-YXXS…W-YXL, 1T-10T, 1M-12M)
+                  </p>
+                  <RadioCard name="local_tag_youth_in" value="2.5" defaultChecked title="2.5 in (default)">
+                    The standard youth tag.
+                  </RadioCard>
+                  <RadioCard name="local_tag_youth_in" value="2.2" title="2.2 in">
+                    A smaller youth tag.
+                  </RadioCard>
+                </Nested>
+              ) : null
+            }
           >
-            Personalizes the size-tag letter and pins its bordered box to a fixed width:{" "}
-            <strong>3in for adult sizes</strong> (XS, S, M, L, XL, 2XL, W-XS…W-2XL) and{" "}
-            <strong>2.5in for youth sizes</strong> (YXS…YXL, W-YXXS…W-YXL, 1T-10T, 1M-12M).
+            Personalizes the size-tag letter and pins its bordered box to a fixed width. Pick the
+            width below once ticked: <strong>3in or 2.5in for adult sizes</strong> and{" "}
+            <strong>2.5in or 2.2in for youth sizes</strong> (defaults 3in and 2.5in).
           </Toggle>
 
           <Toggle

@@ -1033,6 +1033,8 @@ def job_options(
     include_tukdi: bool = Form(False),
     preserve_sleeve_rib_distance: bool = Form(False),
     local_tag_enabled: bool = Form(False),
+    local_tag_adult_in: str = Form("3"),
+    local_tag_youth_in: str = Form("2.5"),
     mockup_neck_color: bool = Form(False),
     front_back_side_match: bool = Form(False),
     front_back_stripes_match: bool = Form(False),
@@ -1060,6 +1062,8 @@ def job_options(
         "include_tukdi": include_tukdi,
         "preserve_sleeve_rib_distance": preserve_sleeve_rib_distance,
         "local_tag_enabled": local_tag_enabled,
+        "local_tag_adult_in": local_tag_adult_in,
+        "local_tag_youth_in": local_tag_youth_in,
         "mockup_neck_color": mockup_neck_color,
         "front_back_side_match": front_back_side_match,
         "front_back_stripes_match": front_back_stripes_match,
@@ -1184,6 +1188,13 @@ async def _build_plan(
     plan_dict["preserve_sleeve_rib_distance"] = bool(opt["preserve_sleeve_rib_distance"])
     # LOCAL TAG and MOCKUP NECK COLOR: standalone, every job type, gated in the JSX.
     plan_dict["local_tag_enabled"] = bool(opt["local_tag_enabled"])
+    # LOCAL TAG box width in inches. Only the offered choices are accepted;
+    # anything else (absent, malformed) falls back to the long-standing
+    # defaults: 3in adult, 2.5in youth.
+    _adult_in = str(opt.get("local_tag_adult_in") or "").strip()
+    _youth_in = str(opt.get("local_tag_youth_in") or "").strip()
+    plan_dict["local_tag_adult_in"] = float(_adult_in) if _adult_in in ("3", "2.5") else 3.0
+    plan_dict["local_tag_youth_in"] = float(_youth_in) if _youth_in in ("2.5", "2.2") else 2.5
     # MOCKUP NECK COLOR replaced the old neck_contrast flag (removed 2026-09-04):
     # instead of forcing the neck text to white/black, take the colour the
     # mockup's own neck uses and put it on the matching word of the pattern's

@@ -1629,12 +1629,17 @@ function runAutomation() {
                                                         // Back's cached side-seam length and needs to know
                                                         // which side its armhole is on and what % the design
                                                         // was actually placed at.
+                                                        // ARMHOLE-BAND FIT: snapshot 'side' pieces above the
+                                                        // underarm before the two seam fixes move them rigidly;
+                                                        // fitArmholeBands below re-fits them to this panel.
+                                                        var armholeBands = snapshotArmholeBands(pastedDesign, designBasePath, item.part_name);
                                                         adjustSidePanelsToUnderarm(pastedDesign, designBasePath, baseShape, item.part_name, sizeLabel, (scaleInfo && scaleInfo.sh) ? scaleInfo.sh : null);
                                                         // SIDE-ANCHOR (front/back only, opt-in): horizontal twin of
                                                         // the fix above - same window (needs the scaled base-path,
                                                         // so before removeBasePaths), independent axis, so the two
                                                         // never fight over the same item.
                                                         if (SIDE_ANCHOR) anchorSideGraphicsToSeam(pastedDesign, designBasePath, baseShape, item.part_name, sizeLabel);
+                                                        fitArmholeBands(armholeBands, baseShape, item.part_name, sizeLabel);
                                                         // SHOULDER-ANCHOR: same window again, third axis -
                                                         // rotation. No plan flag: it is a no-op unless the
                                                         // designer noted a band "shoulder", and it must run
@@ -4802,7 +4807,18 @@ function runAutomation() {
             var isYouthSize = youthSizeKeys[tagSizeKey] === true
                 || /^[0-9]+t$/.test(tagSizeKey)
                 || /^[0-9]+m$/.test(tagSizeKey);
-            var targetPt = (isYouthSize ? 2.5 : 3) * 72;
+            // Width chosen on the upload form (plan.local_tag_adult_in /
+            // local_tag_youth_in); only the offered values are honoured, anything
+            // else falls back to the long-standing 3in adult / 2.5in youth.
+            // Read here, not from a file-scope var: this runs from the main flow,
+            // above any such var's assignment (same hoisting trap as SIDE_TAG).
+            var tagAdultIn = 3, tagYouthIn = 2.5;
+            try {
+                var pA = Number(plan.local_tag_adult_in), pY = Number(plan.local_tag_youth_in);
+                if (pA === 3 || pA === 2.5) tagAdultIn = pA;
+                if (pY === 2.5 || pY === 2.2) tagYouthIn = pY;
+            } catch (eTagIn) {}
+            var targetPt = (isYouthSize ? tagYouthIn : tagAdultIn) * 72;
             var activeClip = findActiveClipPath(tagGroup);
             var refItem = activeClip || tagGroup;
             var rb = activeClip ? refItem.geometricBounds : refItem.visibleBounds;
@@ -5794,6 +5810,123 @@ function runAutomation() {
             if (l && r && l.w > 10 && r.w > 10) return (l.w - 10) + (r.w - 10);
         } catch (e) {}
         return 0;
+    }
+
+    // ARMHOLE-BAND FIT (front/back, not full-button halves). A "side"-tagged
+    // piece that sits ABOVE the underarm is armhole trim, not side-seam art: it
+    // runs along the curved armhole from the shoulder corner to the underarm.
+    // SIDE-PANEL FIX and SIDE-ANCHOR move it rigidly together with the side
+    // stripes, and a rigid move cannot follow a differently graded armhole - on
+    // King_Jersey_Order Large it went 19.6mm down and 10.5mm out and was cut off
+    // at the shoulder. So such pieces are snapshotted BEFORE those two fixes,
+    // put back afterwards, and fitted corner to corner instead:
+    //   - width stays at the design's uniform scale (band thickness kept);
+    //   - height becomes this panel's shoulder-to-underarm drop;
+    //   - a horizontal shear lands the shoulder corner AND the underarm corner
+    //     both on this panel's own corners.
+    // Both corners are read from each outline's anchors every time (shoulder =
+    // outermost anchor in the top quarter, underarm = _uaWalkUp), so nothing is
+    // assumed about the pattern, the size or the design. A first try that
+    // stretched the band's box instead made it 182% thick on Large - rejected.
+    function _abCorners(path, side) {
+        var pts = _uaAnchors(path);
+        if (pts.length < 4) return null;
+        var xmin = 1e12, xmax = -1e12, ymin = 1e12, ymax = -1e12;
+        for (var i = 0; i < pts.length; i++) {
+            if (pts[i][0] < xmin) xmin = pts[i][0];
+            if (pts[i][0] > xmax) xmax = pts[i][0];
+            if (pts[i][1] < ymin) ymin = pts[i][1];
+            if (pts[i][1] > ymax) ymax = pts[i][1];
+        }
+        var W = xmax - xmin, H = ymax - ymin, midX = (xmin + xmax) / 2;
+        var sgn = (side === "right") ? 1 : -1, S = null;
+        for (var j = 0; j < pts.length; j++) {
+            var p = pts[j];
+            if (sgn * (p[0] - midX) <= 0 || p[1] < ymax - 0.25 * H) continue;
+            if (!S || sgn * p[0] > sgn * S[0]) S = p;
+        }
+        var U = _uaWalkUp(pts, sgn, W, H, ymin);
+        if (!S || !U || U[1] >= S[1]) return null;
+        return { S: [S[0], S[1]], U: [U[0], U[1]] };
+    }
+
+    function snapshotArmholeBands(design, designBase, partName) {
+        var out = [];
+        try {
+            if (!designBase || isFrontLeft(partName) || isFrontRight(partName)) return out;
+            var TAG = /^(side(left|right)?|(left|right)side)[0-9]*$/;
+            var cand = [];
+            (function walk(c) {
+                for (var i = 0; i < c.pageItems.length; i++) {
+                    var it = c.pageItems[i];
+                    if (it.parent !== c || it === designBase) continue;
+                    if (_tagOf(it, TAG)) { cand.push(it); continue; }
+                    if (it.typename === "GroupItem") walk(it);
+                }
+            })(design);
+            if (!cand.length) return out;
+            var db = designBase.geometricBounds, midX = (db[0] + db[2]) / 2;
+            var corners = { right: _abCorners(designBase, "right"), left: _abCorners(designBase, "left") };
+            for (var k = 0; k < cand.length; k++) {
+                var b = cand[k].geometricBounds;
+                var side = ((b[0] + b[2]) / 2 > midX) ? "right" : "left";
+                var d = corners[side];
+                if (!d) continue;
+                if ((b[1] + b[3]) / 2 <= d.U[1]) continue;      // sits below the underarm: side-seam art, leave it to the seam fixes
+                out.push({ item: cand[k], side: side, gb: [b[0], b[1], b[2], b[3]], d: d });
+            }
+        } catch (e) { log("ARMHOLE-BAND: snapshot failed - " + e.message); }
+        return out;
+    }
+
+    function fitArmholeBands(bands, panelPath, partName, sizeLabel) {
+        if (!bands || !bands.length) return;
+        var mm = 2.83465, tag = "[" + sizeLabel + " " + partName + "]";
+        var pc = { right: _abCorners(panelPath, "right"), left: _abCorners(panelPath, "left") };
+        for (var i = 0; i < bands.length; i++) {
+            var bd = bands[i], it = bd.item, d = bd.d, p = pc[bd.side], mS = null, mU = null;
+            var nm = "";
+            try { nm = it.name || it.typename; } catch (eNm) {}
+            try {
+                if (!p) { log("ARMHOLE-BAND " + tag + ": '" + nm + "' - panel's " + bd.side + " shoulder/underarm corner not found, left where the seam fixes put it."); continue; }
+                var sy = (p.S[1] - p.U[1]) / (d.S[1] - d.U[1]);
+                if (!(sy > 0.6 && sy < 1.6)) { log("ARMHOLE-BAND " + tag + ": '" + nm + "' - height fit " + Math.round(sy * 100) + "% is implausible, left where the seam fixes put it."); continue; }
+
+                var cur = it.geometricBounds;                       // undo the rigid seam moves
+                it.translate(bd.gb[0] - cur[0], bd.gb[1] - cur[1]);
+
+                // Two 1pt markers at the design's corners ride through the same
+                // transforms, so the result is read back, not derived.
+                var lay = it.layer;
+                mS = lay.pathItems.ellipse(d.S[1] + 0.5, d.S[0] - 0.5, 1, 1);
+                mU = lay.pathItems.ellipse(d.U[1] + 0.5, d.U[0] - 0.5, 1, 1);
+                var ctr = function (m) { var g = m.geometricBounds; return [(g[0] + g[2]) / 2, (g[1] + g[3]) / 2]; };
+                var apply = function (M) {
+                    it.transform(M, true, true, true, true, false, Transformation.DOCUMENTORIGIN);
+                    mS.transform(M, true, true, true, true, false, Transformation.DOCUMENTORIGIN);
+                    mU.transform(M, true, true, true, true, false, Transformation.DOCUMENTORIGIN);
+                };
+                var M1 = app.getIdentityMatrix(); M1.mValueD = sy; apply(M1);
+                var a = ctr(mS), u = ctr(mU);
+                var shK = ((p.S[0] - p.U[0]) - (a[0] - u[0])) / (a[1] - u[1]);
+                var M2 = app.getIdentityMatrix(); M2.mValueC = shK; apply(M2);
+                a = ctr(mS); u = ctr(mU);
+                if (Math.abs((a[0] - u[0]) - (p.S[0] - p.U[0])) > 1) {
+                    var M3 = app.getIdentityMatrix(); M3.mValueC = -2 * shK; apply(M3);
+                    a = ctr(mS); u = ctr(mU);
+                }
+                var dx = p.S[0] - a[0], dy = p.S[1] - a[1];
+                it.translate(dx, dy); mU.translate(dx, dy);
+                u = ctr(mU);
+                var errU = Math.sqrt(Math.pow(u[0] - p.U[0], 2) + Math.pow(u[1] - p.U[1], 2));
+                log("ARMHOLE-BAND " + tag + ": '" + nm + "' fitted shoulder->underarm (height " + Math.round(sy * 1000) / 10
+                    + "%, shear " + Math.round(shK * 1000) / 1000 + "), underarm corner off by " + Math.round(errU / mm * 10) / 10 + "mm.");
+            } catch (e) {
+                log("ARMHOLE-BAND " + tag + ": '" + nm + "' fit failed - " + e.message);
+            }
+            try { if (mS) mS.remove(); } catch (e1) {}
+            try { if (mU) mU.remove(); } catch (e2) {}
+        }
     }
 
     // SIDE-ANCHOR (front/back only, opt-in via design_scale_mode =
@@ -10681,7 +10814,7 @@ function runAutomation() {
     function MIN_PAINTED_GAP_OF_OVERHANG() { return 0.25; }
     function MIN_PAINTED_GAP_OF_SIZE()     { return 0.005; }
 
-    function applyTextSpacing(tf, savedKerns, savedTracking, label) {
+    function applyTextSpacing(tf, savedKerns, savedTracking, label, designInkMin) {
         var n = 0;
         try { n = tf.textRange.characters.length; } catch (eN) { return; }
 
@@ -10793,6 +10926,23 @@ function runAutomation() {
         // overlapped by 1.8pt while reporting nothing. Never compare against a
         // floor that is not a real positive number - say so and stop instead.
         if (!(floorPt > 0)) { guardBail("collision floor came out " + floorPt + " - refusing to compare against it"); return; }
+
+        // DESIGNER'S OWN GAP IS THE CEILING OF THE FLOOR. The overhang above is
+        // read from visibleBounds, which also carries appearance effects such
+        // as a warp/arc - on King_Jersey_Order (Blocktastic, arc) it read 15.9
+        // to 47.7pt depending on the letter pair, and the approved placeholder
+        // 'BIGKID' itself sits at 6.8pt ink gap, i.e. "overlapping" by that
+        // reading. The guard then pushed every name 60 -> ~290 kerning and the
+        // fit shrank them to 78-88%. Comparing INK to INK against the
+        // placeholder needs no overhang at all: the guard may still stop a
+        // pair tighter than anything the designer drew (the '77'/'78' case,
+        // whose placeholder was clean), but never one the designer's own
+        // artwork already has.
+        if (typeof designInkMin === "number" && designInkMin < overhang + floorPt) {
+            log("   - spacing guard: '" + label + "' placeholder's tightest ink gap is " + Math.round(designInkMin * 10) / 10
+                + "pt (floor would ask " + Math.round((overhang + floorPt) * 10) / 10 + "pt) - floor held to the designer's own gap.");
+            floorPt = designInkMin - overhang;
+        }
 
         // How far one kerning unit actually moves a glyph is NOT assumed to be
         // size/1000. Measured on job 8fcab6ee it came out 0.886pt where that
@@ -11017,6 +11167,7 @@ function runAutomation() {
                     var savedFont           = null;
                     var savedKerns          = null; // per-gap hand-kerning, see applyNumberSpacing
                     var savedTracking       = null;
+                    var savedInkMin         = null; // tightest ink gap in the designer's own placeholder, see applyTextSpacing
 
                     try {
                         if (tf.textRange.length > 0) {
@@ -11089,6 +11240,18 @@ function runAutomation() {
                                     }
                                 }
                             } catch (eKerns) {}
+
+                            // The placeholder's own ink gaps, read BEFORE its
+                            // contents are replaced: the collision guard must never
+                            // demand more room than the designer already approved.
+                            try {
+                                var phInk = measureGlyphInkGaps(tf, app.activeDocument);
+                                if (phInk && phInk.gaps.length) {
+                                    for (var pg = 0; pg < phInk.gaps.length; pg++) {
+                                        if (savedInkMin === null || phInk.gaps[pg] < savedInkMin) savedInkMin = phInk.gaps[pg];
+                                    }
+                                }
+                            } catch (ePhInk) {}
                         }
                     } catch(eStyle) { log("STYLE SAVE ERROR: " + eStyle.message); }
 
@@ -11183,7 +11346,7 @@ function runAutomation() {
                     // before the fit block below: kerning changes visibleBounds, and
                     // that is exactly what the fit measures to decide whether to
                     // shrink and where to re-center.
-                    applyTextSpacing(tf, savedKerns, savedTracking, value);
+                    applyTextSpacing(tf, savedKerns, savedTracking, value, savedInkMin);
 
                     if (preBounds) {
                         try {
