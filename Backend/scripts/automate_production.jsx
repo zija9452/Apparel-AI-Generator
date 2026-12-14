@@ -1639,7 +1639,7 @@ function runAutomation() {
                                                         // so before removeBasePaths), independent axis, so the two
                                                         // never fight over the same item.
                                                         if (SIDE_ANCHOR) anchorSideGraphicsToSeam(pastedDesign, designBasePath, baseShape, item.part_name, sizeLabel);
-                                                        fitArmholeBands(armholeBands, baseShape, item.part_name, sizeLabel);
+                                                        fitArmholeBands(armholeBands, baseShape, item.part_name, sizeLabel, (scaleInfo && scaleInfo.sh) ? scaleInfo.sh : null);
                                                         // SHOULDER-ANCHOR: same window again, third axis -
                                                         // rotation. No plan flag: it is a no-op unless the
                                                         // designer noted a band "shoulder", and it must run
@@ -5816,18 +5816,23 @@ function runAutomation() {
     // piece that sits ABOVE the underarm is armhole trim, not side-seam art: it
     // runs along the curved armhole from the shoulder corner to the underarm.
     // SIDE-PANEL FIX and SIDE-ANCHOR move it rigidly together with the side
-    // stripes, and a rigid move cannot follow a differently graded armhole - on
-    // King_Jersey_Order Large it went 19.6mm down and 10.5mm out and was cut off
-    // at the shoulder. So such pieces are snapshotted BEFORE those two fixes,
-    // put back afterwards, and fitted corner to corner instead:
-    //   - width stays at the design's uniform scale (band thickness kept);
-    //   - height becomes this panel's shoulder-to-underarm drop;
-    //   - a horizontal shear lands the shoulder corner AND the underarm corner
-    //     both on this panel's own corners.
-    // Both corners are read from each outline's anchors every time (shoulder =
-    // outermost anchor in the top quarter, underarm = _uaWalkUp), so nothing is
-    // assumed about the pattern, the size or the design. A first try that
-    // stretched the band's box instead made it 182% thick on Large - rejected.
+    // stripes; no rigid move, shear or rotation can follow a differently graded
+    // armhole (all measured on King order Large: cut off at the shoulder; 1.23in
+    // at the tip -> 0.90in mid with a shear; 1.02in -> 0.44in with a rotation,
+    // because a transform never changes the curve itself). So the band is
+    // snapshotted BEFORE those two fixes and then made to keep the MOCKUP's own
+    // width (measured on the design, design scale divided back out - 1in stays
+    // 1in on every size) along THIS panel's own armhole edge:
+    //   - a plain path (solid/gradient fill) is REDRAWN as that constant-width
+    //     strip - its fill and stroke are kept;
+    //   - anything else (clipped group, group, several designs) is never
+    //     redrawn: the artwork is shear-fitted corner to corner, widened inward
+    //     only as far as needed to cover the strip, and the strip is put on it
+    //     as a CLIPPING MASK, so everything inside survives.
+    // Corners are read from each outline's anchors every time (shoulder =
+    // outermost anchor in the top quarter, underarm = _uaWalkUp); nothing is
+    // assumed about the pattern, the size or the design. Width is checked at
+    // the tip, middle and bottom afterwards and logged against the mockup's.
     function _abCorners(path, side) {
         var pts = _uaAnchors(path);
         if (pts.length < 4) return null;
@@ -5848,6 +5853,177 @@ function runAutomation() {
         var U = _uaWalkUp(pts, sgn, W, H, ymin);
         if (!S || !U || U[1] >= S[1]) return null;
         return { S: [S[0], S[1]], U: [U[0], U[1]] };
+    }
+
+    function _abMain(path) {
+        if (path.typename !== "CompoundPathItem") return path;
+        var best = null, bA = -1;
+        for (var c = 0; c < path.pathItems.length; c++) {
+            var a = 0;
+            try { a = Math.abs(path.pathItems[c].width * path.pathItems[c].height); } catch (eA) {}
+            if (a > bA) { bA = a; best = path.pathItems[c]; }
+        }
+        return best;
+    }
+    // The outline that stands for a band's shape: the path itself, a group's
+    // active clip path, or else the largest path inside the group.
+    function _abShapeOf(item) {
+        if (item.typename === "PathItem" || item.typename === "CompoundPathItem") return item;
+        if (item.typename !== "GroupItem") return null;
+        var clip = findActiveClipPath(item);
+        if (clip) return clip;
+        var best = null, bA = -1;
+        (function walk(c) {
+            for (var i = 0; i < c.pageItems.length; i++) {
+                var it = c.pageItems[i];
+                if (it.typename === "GroupItem") { walk(it); continue; }
+                if (it.typename !== "PathItem" && it.typename !== "CompoundPathItem") continue;
+                var a = 0;
+                try { a = Math.abs(it.width * it.height); } catch (eA) {}
+                if (a > bA) { bA = a; best = it; }
+            }
+        })(item);
+        return best;
+    }
+    function _abBez(a, b, c, d, t) {
+        var u = 1 - t;
+        return [u * u * u * a[0] + 3 * u * u * t * b[0] + 3 * u * t * t * c[0] + t * t * t * d[0],
+                u * u * u * a[1] + 3 * u * u * t * b[1] + 3 * u * t * t * c[1] + t * t * t * d[1]];
+    }
+    function _abOutline(path, per) {
+        var p = _abMain(path), out = [];
+        if (!p) return out;
+        var pts = p.pathPoints, N = pts.length;
+        for (var i = 0; i < N; i++) {
+            var j = (i + 1) % N, A = pts[i], B = pts[j];
+            for (var s = 0; s < per; s++) out.push(_abBez(A.anchor, A.rightDirection, B.leftDirection, B.anchor, s / per));
+        }
+        return out;
+    }
+    function _abInside(poly, x, y) {
+        var inside = false;
+        for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+            var xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+            if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+        }
+        return inside;
+    }
+    // Outline from shoulder corner S to underarm corner U, the way round that
+    // never crosses the panel's centre (the armhole, not the neck/hem side).
+    function _abArmhole(path, S, U, side, per) {
+        var p = _abMain(path), out = [];
+        if (!p) return out;
+        var pts = p.pathPoints, N = pts.length, iS = -1, iU = -1, dS = 1e18, dU = 1e18;
+        for (var i = 0; i < N; i++) {
+            var a = pts[i].anchor;
+            var ds = Math.pow(a[0] - S[0], 2) + Math.pow(a[1] - S[1], 2), du = Math.pow(a[0] - U[0], 2) + Math.pow(a[1] - U[1], 2);
+            if (ds < dS) { dS = ds; iS = i; }
+            if (du < dU) { dU = du; iU = i; }
+        }
+        if (iS < 0 || iU < 0 || iS === iU) return out;
+        var gb = p.geometricBounds, midX = (gb[0] + gb[2]) / 2, sgn = (side === "right") ? 1 : -1, dirs = [1, -1];
+        for (var k = 0; k < 2; k++) {
+            var dir = dirs[k], ok = true, idx = iS, guard = 0;
+            while (idx !== iU && guard++ < N) {
+                idx = (idx + dir + N) % N;
+                if (sgn * (pts[idx].anchor[0] - midX) <= 0) { ok = false; break; }
+            }
+            if (!ok || idx !== iU) continue;
+            idx = iS; guard = 0;
+            while (idx !== iU && guard++ < N) {
+                var nx = (idx + dir + N) % N, A = pts[idx], B = pts[nx];
+                var h1 = (dir === 1) ? A.rightDirection : A.leftDirection;
+                var h2 = (dir === 1) ? B.leftDirection : B.rightDirection;
+                for (var s = 0; s < per; s++) out.push(_abBez(A.anchor, h1, h2, B.anchor, s / per));
+                idx = nx;
+            }
+            out.push([pts[iU].anchor[0], pts[iU].anchor[1]]);
+            return out;
+        }
+        return out;
+    }
+    // Band width at fractions of the armhole: distance from the armhole edge to
+    // the nearest point of the band's outline that lies inside the silhouette
+    // (its inner edge). Returns the width at each requested fraction.
+    function _abWidthsAt(shape, base, S, U, side, fracs) {
+        var arm = _abArmhole(base, S, U, side, 8);
+        var basePoly = _abOutline(base, 8), bandPoly = _abOutline(shape, 16), inner = [];
+        for (var i = 0; i < bandPoly.length; i++) if (_abInside(basePoly, bandPoly[i][0], bandPoly[i][1])) inner.push(bandPoly[i]);
+        if (arm.length < 5 || inner.length < 3) return null;
+        var out = [];
+        for (var f = 0; f < fracs.length; f++) {
+            var k = Math.min(arm.length - 1, Math.max(0, Math.round(fracs[f] * (arm.length - 1)))), best = 1e18;
+            for (var j = 0; j < inner.length; j++) {
+                var dd = Math.pow(inner[j][0] - arm[k][0], 2) + Math.pow(inner[j][1] - arm[k][1], 2);
+                if (dd < best) best = dd;
+            }
+            out.push(Math.sqrt(best));
+        }
+        return out;
+    }
+    function _abWidth(shape, base, d, side) {
+        var fr = [], ws;
+        for (var q = 0.2; q <= 0.801; q += 0.05) fr.push(q);
+        ws = _abWidthsAt(shape, base, d.S, d.U, side, fr);
+        if (!ws || !ws.length) return null;
+        ws.sort(function (x, y) { return x - y; });
+        return ws[Math.floor(ws.length / 2)];
+    }
+    // The constant-width strip along this panel's armhole, as polygon points.
+    function _abStrip(panelPath, p, side, widthPt) {
+        var arm = _abArmhole(panelPath, p.S, p.U, side, 10);
+        var poly = _abOutline(panelPath, 8), n = arm.length;
+        if (n < 5) return null;
+        var inner = [], outer = [], edge = [];
+        for (var k = 0; k < n; k++) {
+            var a = arm[Math.max(k - 1, 0)], b = arm[Math.min(k + 1, n - 1)];
+            var tx = b[0] - a[0], ty = b[1] - a[1], L = Math.sqrt(tx * tx + ty * ty);
+            if (L < 1e-6) continue;
+            var nx = -ty / L, ny = tx / L;
+            if (!_abInside(poly, arm[k][0] + nx * 2, arm[k][1] + ny * 2)) { nx = -nx; ny = -ny; }
+            inner.push([arm[k][0] + nx * widthPt, arm[k][1] + ny * widthPt]);
+            edge.push([arm[k][0], arm[k][1]]);
+            outer.push([arm[k][0] - nx * widthPt, arm[k][1] - ny * widthPt]);
+        }
+        if (inner.length < 5) return null;
+        function unit(f, t) { var x = f[0] - t[0], y = f[1] - t[1], l = Math.sqrt(x * x + y * y) || 1; return [x / l, y / l]; }
+        var ext = widthPt * 1.5, t0 = unit(arm[0], arm[1]), t1 = unit(arm[n - 1], arm[n - 2]);
+        var m = inner.length, out = [];
+        out.push([outer[0][0] + t0[0] * ext, outer[0][1] + t0[1] * ext]);
+        for (var q = 0; q < m; q++) out.push(outer[q]);
+        out.push([outer[m - 1][0] + t1[0] * ext, outer[m - 1][1] + t1[1] * ext]);
+        out.push([inner[m - 1][0] + t1[0] * ext, inner[m - 1][1] + t1[1] * ext]);
+        for (var r = m - 1; r >= 0; r--) out.push(inner[r]);
+        out.push([inner[0][0] + t0[0] * ext, inner[0][1] + t0[1] * ext]);
+        return { poly: out, inner: inner, edge: edge };
+    }
+    // Corner-to-corner shear fit (keeps the artwork, cannot change its curve).
+    function _abShearFit(it, d, p) {
+        var lay = it.layer, mS = null, mU = null;
+        try {
+            mS = lay.pathItems.ellipse(d.S[1] + 0.5, d.S[0] - 0.5, 1, 1);
+            mU = lay.pathItems.ellipse(d.U[1] + 0.5, d.U[0] - 0.5, 1, 1);
+            var ctr = function (m) { var g = m.geometricBounds; return [(g[0] + g[2]) / 2, (g[1] + g[3]) / 2]; };
+            var apply = function (M) {
+                it.transform(M, true, true, true, true, false, Transformation.DOCUMENTORIGIN);
+                mS.transform(M, true, true, true, true, false, Transformation.DOCUMENTORIGIN);
+                mU.transform(M, true, true, true, true, false, Transformation.DOCUMENTORIGIN);
+            };
+            var sy = (p.S[1] - p.U[1]) / (d.S[1] - d.U[1]);
+            var M1 = app.getIdentityMatrix(); M1.mValueD = sy; apply(M1);
+            var a = ctr(mS), u = ctr(mU);
+            var shK = ((p.S[0] - p.U[0]) - (a[0] - u[0])) / (a[1] - u[1]);
+            var M2 = app.getIdentityMatrix(); M2.mValueC = shK; apply(M2);
+            a = ctr(mS); u = ctr(mU);
+            if (Math.abs((a[0] - u[0]) - (p.S[0] - p.U[0])) > 1) {
+                var M3 = app.getIdentityMatrix(); M3.mValueC = -2 * shK; apply(M3);
+                a = ctr(mS);
+            }
+            it.translate(p.S[0] - a[0], p.S[1] - a[1]);
+        } finally {
+            try { if (mS) mS.remove(); } catch (e1) {}
+            try { if (mU) mU.remove(); } catch (e2) {}
+        }
     }
 
     function snapshotArmholeBands(design, designBase, partName) {
@@ -5872,60 +6048,117 @@ function runAutomation() {
                 var side = ((b[0] + b[2]) / 2 > midX) ? "right" : "left";
                 var d = corners[side];
                 if (!d) continue;
-                if ((b[1] + b[3]) / 2 <= d.U[1]) continue;      // sits below the underarm: side-seam art, leave it to the seam fixes
-                out.push({ item: cand[k], side: side, gb: [b[0], b[1], b[2], b[3]], d: d });
+                if ((b[1] + b[3]) / 2 <= d.U[1]) continue;      // below the underarm: side-seam art, leave it to the seam fixes
+                var w = null, shape = _abShapeOf(cand[k]);
+                try { if (shape) w = _abWidth(shape, designBase, d, side); } catch (eW) { w = null; }
+                out.push({ item: cand[k], side: side, gb: [b[0], b[1], b[2], b[3]], d: d, width: w });
             }
         } catch (e) { log("ARMHOLE-BAND: snapshot failed - " + e.message); }
         return out;
     }
 
-    function fitArmholeBands(bands, panelPath, partName, sizeLabel) {
+    function fitArmholeBands(bands, panelPath, partName, sizeLabel, scalePct) {
         if (!bands || !bands.length) return;
         var mm = 2.83465, tag = "[" + sizeLabel + " " + partName + "]";
         var pc = { right: _abCorners(panelPath, "right"), left: _abCorners(panelPath, "left") };
+        var unscale = (scalePct && scalePct > 0) ? 100 / scalePct : 1;
+        function inch(v) { return Math.round(v / 72 * 100) / 100; }
         for (var i = 0; i < bands.length; i++) {
-            var bd = bands[i], it = bd.item, d = bd.d, p = pc[bd.side], mS = null, mU = null;
-            var nm = "";
+            var bd = bands[i], it = bd.item, d = bd.d, p = pc[bd.side], nm = "";
             try { nm = it.name || it.typename; } catch (eNm) {}
             try {
                 if (!p) { log("ARMHOLE-BAND " + tag + ": '" + nm + "' - panel's " + bd.side + " shoulder/underarm corner not found, left where the seam fixes put it."); continue; }
-                var sy = (p.S[1] - p.U[1]) / (d.S[1] - d.U[1]);
-                if (!(sy > 0.6 && sy < 1.6)) { log("ARMHOLE-BAND " + tag + ": '" + nm + "' - height fit " + Math.round(sy * 100) + "% is implausible, left where the seam fixes put it."); continue; }
-
-                var cur = it.geometricBounds;                       // undo the rigid seam moves
+                var cur = it.geometricBounds;                        // undo the rigid seam moves
                 it.translate(bd.gb[0] - cur[0], bd.gb[1] - cur[1]);
-
-                // Two 1pt markers at the design's corners ride through the same
-                // transforms, so the result is read back, not derived.
-                var lay = it.layer;
-                mS = lay.pathItems.ellipse(d.S[1] + 0.5, d.S[0] - 0.5, 1, 1);
-                mU = lay.pathItems.ellipse(d.U[1] + 0.5, d.U[0] - 0.5, 1, 1);
-                var ctr = function (m) { var g = m.geometricBounds; return [(g[0] + g[2]) / 2, (g[1] + g[3]) / 2]; };
-                var apply = function (M) {
-                    it.transform(M, true, true, true, true, false, Transformation.DOCUMENTORIGIN);
-                    mS.transform(M, true, true, true, true, false, Transformation.DOCUMENTORIGIN);
-                    mU.transform(M, true, true, true, true, false, Transformation.DOCUMENTORIGIN);
-                };
-                var M1 = app.getIdentityMatrix(); M1.mValueD = sy; apply(M1);
-                var a = ctr(mS), u = ctr(mU);
-                var shK = ((p.S[0] - p.U[0]) - (a[0] - u[0])) / (a[1] - u[1]);
-                var M2 = app.getIdentityMatrix(); M2.mValueC = shK; apply(M2);
-                a = ctr(mS); u = ctr(mU);
-                if (Math.abs((a[0] - u[0]) - (p.S[0] - p.U[0])) > 1) {
-                    var M3 = app.getIdentityMatrix(); M3.mValueC = -2 * shK; apply(M3);
-                    a = ctr(mS); u = ctr(mU);
+                if (!(bd.width && bd.width > 1)) {
+                    _abShearFit(it, d, p);
+                    log("ARMHOLE-BAND " + tag + ": '" + nm + "' - mockup width not measurable, corner fit only (width NOT guaranteed).");
+                    continue;
                 }
-                var dx = p.S[0] - a[0], dy = p.S[1] - a[1];
-                it.translate(dx, dy); mU.translate(dx, dy);
-                u = ctr(mU);
-                var errU = Math.sqrt(Math.pow(u[0] - p.U[0], 2) + Math.pow(u[1] - p.U[1], 2));
-                log("ARMHOLE-BAND " + tag + ": '" + nm + "' fitted shoulder->underarm (height " + Math.round(sy * 1000) / 10
-                    + "%, shear " + Math.round(shK * 1000) / 1000 + "), underarm corner off by " + Math.round(errU / mm * 10) / 10 + "mm.");
+                var wPt = bd.width * unscale;
+                var strip = _abStrip(panelPath, p, bd.side, wPt);
+                if (!strip) { _abShearFit(it, d, p); log("ARMHOLE-BAND " + tag + ": '" + nm + "' - armhole edge not traceable, corner fit only."); continue; }
+                var how, shapeNow;
+                if (it.typename === "PathItem" || it.typename === "CompoundPathItem") {
+                    var solid = it;
+                    if (it.typename === "CompoundPathItem") {           // keep the compound's fill, one outline only
+                        for (var cp = it.pathItems.length - 1; cp >= 1; cp--) it.pathItems[cp].remove();
+                        solid = it.pathItems[0];
+                    }
+                    solid.setEntirePath(strip.poly); solid.closed = true;
+                    how = "solid band redrawn"; shapeNow = solid;
+                } else {
+                    // Keep the artwork: corner-fit it, then give it the strip as
+                    // its clip. A clipped band (the usual way such art is drawn,
+                    // content larger than its clip) just has its OWN clip path
+                    // reshaped, so the hidden overflow fills the strip; anything
+                    // else gets the strip as a new clipping mask. It is never
+                    // stretched to cover - that slides a curved band off the
+                    // armhole (tried: 314% and still short on Large).
+                    _abShearFit(it, d, p);
+                    var ownClip = (it.typename === "GroupItem") ? findActiveClipPath(it) : null;
+                    if (ownClip && ownClip.typename === "PathItem") {
+                        ownClip.setEntirePath(strip.poly); ownClip.closed = true;
+                        shapeNow = ownClip; how = "clipped artwork kept, its clip reshaped to the strip";
+                    } else {
+                        var mask = it.layer.pathItems.add();
+                        mask.setEntirePath(strip.poly); mask.closed = true;
+                        var grp = it.parent.groupItems.add();
+                        grp.move(it, ElementPlacement.PLACEBEFORE);
+                        it.move(grp, ElementPlacement.PLACEATEND);
+                        mask.move(grp, ElementPlacement.PLACEATBEGINNING);
+                        grp.clipped = true;
+                        try { grp.name = it.name; } catch (eGn) {}
+                        shapeNow = mask; how = "artwork kept, clipped to the strip";
+                    }
+                    // Make the artwork's content cover the whole strip: centre it
+                    // on the strip and, only if it is smaller, scale it up
+                    // uniformly (never stretched one way) until its box covers
+                    // the strip's box. The clip then trims it to the exact band.
+                    var content = [];
+                    for (var z = 0; z < shapeNow.parent.pageItems.length; z++) {
+                        var ci = shapeNow.parent.pageItems[z];
+                        if (ci.parent === shapeNow.parent && ci !== shapeNow) content.push(ci);
+                    }
+                    if (content.length) {
+                        var sb = [1e12, -1e12, -1e12, 1e12];
+                        for (var q = 0; q < strip.poly.length; q++) {
+                            var sp = strip.poly[q];
+                            if (sp[0] < sb[0]) sb[0] = sp[0]; if (sp[0] > sb[2]) sb[2] = sp[0];
+                            if (sp[1] > sb[1]) sb[1] = sp[1]; if (sp[1] < sb[3]) sb[3] = sp[1];
+                        }
+                        var cbox = function () {
+                            var r = [1e12, -1e12, -1e12, 1e12];
+                            for (var y = 0; y < content.length; y++) {
+                                var g = content[y].geometricBounds;
+                                if (g[0] < r[0]) r[0] = g[0]; if (g[2] > r[2]) r[2] = g[2];
+                                if (g[1] > r[1]) r[1] = g[1]; if (g[3] < r[3]) r[3] = g[3];
+                            }
+                            return r;
+                        };
+                        var cb = cbox();
+                        var kx = (sb[2] - sb[0]) / Math.max(1, cb[2] - cb[0]), ky = (sb[1] - sb[3]) / Math.max(1, cb[1] - cb[3]);
+                        var need = Math.max(kx, ky);
+                        var fitsNow = (cb[0] <= sb[0] && cb[2] >= sb[2] && cb[1] >= sb[1] && cb[3] <= sb[3]);
+                        if (!fitsNow) {
+                            var tmp = shapeNow.parent.groupItems.add();
+                            for (var y2 = content.length - 1; y2 >= 0; y2--) content[y2].move(tmp, ElementPlacement.PLACEATBEGINNING);
+                            if (need > 1) { var pct = need * 102; tmp.resize(pct, pct, true, true, true, true, pct, Transformation.CENTER); }
+                            var tb = tmp.geometricBounds;
+                            tmp.translate((sb[0] + sb[2]) / 2 - (tb[0] + tb[2]) / 2, (sb[1] + sb[3]) / 2 - (tb[1] + tb[3]) / 2);
+                            how += (need > 1) ? " (content scaled " + Math.round(need * 102) + "% to fill it)" : " (content centred on it)";
+                        }
+                    }
+                }
+                var ws = _abWidthsAt(shapeNow, panelPath, p.S, p.U, bd.side, [0.1, 0.5, 0.9]);
+                var msg = "ARMHOLE-BAND " + tag + ": '" + nm + "' " + how + " at the mockup's width " + inch(wPt) + "in";
+                if (ws) {
+                    msg += " - measured tip/mid/bottom " + inch(ws[0]) + "/" + inch(ws[1]) + "/" + inch(ws[2]) + "in";
+                }
+                log(msg + ".");
             } catch (e) {
                 log("ARMHOLE-BAND " + tag + ": '" + nm + "' fit failed - " + e.message);
             }
-            try { if (mS) mS.remove(); } catch (e1) {}
-            try { if (mU) mU.remove(); } catch (e2) {}
         }
     }
 
